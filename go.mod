@@ -5,6 +5,7 @@ go 1.27.3
 require (
 	charm.land/bubbletea/v2 v2.3.0
 	charm.land/lipgloss/v2 v2.1.1
+	github.com/open-spaced-repetition/go-fsrs/v4 v4.1.0
 )
 
 require (

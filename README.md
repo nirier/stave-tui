@@ -9,6 +9,10 @@ major, natural minor, harmonic minor, melodic minor and key signatures.
 Practice is untimed by default. Read the feedback and press Enter when ready.
 Missed questions stay in Review until you answer them correctly.
 
+Press **d** in the menu to see estimated recall, coverage, due cards and outstanding mistakes by skill. Press **d** again to refresh or **Enter** to practice the selected skill. FSRS models forgetting over time and spaces reviews. Among due cards, the lowest predicted recall comes first. Inspired by Jost’s law, ties to the nearest percentage point favor earlier learning dates. Older saves use the earliest available review date.
+
+Answer from memory before seeing feedback. FSRS uses a 90% retention target and grades mistakes as Again and correct answers as Good. Each deck offers due reviews first, then unseen questions. When both run out, the menu shows the next local review time. The missed list only offers due mistakes. Review scores include all scheduled repeats across decks.
+
 ## Download
 
 Choose a binary from [GitHub Releases](https://github.com/nirier/stave-tui/releases)

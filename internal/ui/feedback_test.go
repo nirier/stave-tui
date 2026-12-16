@@ -6,6 +6,7 @@ import (
 	"stave-tui/internal/practice"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFastMode(t *testing.T) {
@@ -29,6 +30,8 @@ func TestFastMode(t *testing.T) {
 			t.Fatal("cancel")
 		}
 		keys('s', 'f', tea.KeyEnter, tea.KeyEnter)
+		now := time.Now()
+		m.now = func() time.Time { return now }
 		old := m.round
 		keys(tc.bad...)
 		keys('d', '?', 'a', tea.KeyEsc)
@@ -36,17 +39,24 @@ func TestFastMode(t *testing.T) {
 			t.Fatal(m.exercise())
 		}
 		keys(tea.KeyEnter)
+		if m.round != nil || m.nextDue.IsZero() {
+			t.Fatal("early replay")
+		}
+		for _, cn := range []bool{false, true} {
+			m.Settings.Chinese = cn
+			v := m.View().Content
+			if !strings.Contains(v, m.text("Next review", "下次复习")) || lg.Height(v) > 24 || lg.Width(v) > 56 {
+				t.Fatal(v)
+			}
+		}
+		now = m.nextDue
+		keys(tea.KeyEnter)
 		next := m.round
-		if next == old {
+		if next == nil || next == old {
 			t.Fatal("did not advance")
 		}
 		keys(tc.good...)
-		if next == m.round || m.Progress.Scores[tc.q.Skill] != (practice.Score{Attempts: 2, Correct: 1}) {
-			t.Fatal(m.Progress)
-		}
-		keys(tea.KeyEsc, 'j', tea.KeyEnter)
-		keys(tc.good...)
-		if m.round != nil || len(m.Progress.Missed) != 0 || m.Progress.Scores["Review"].Correct != 1 {
+		if m.round != nil || m.Progress.Scores[tc.q.Skill].Attempts != 1 || len(m.Progress.Missed) != 0 || m.Progress.Scores["Review"].Correct != 1 {
 			t.Fatal(m.Progress)
 		}
 	}

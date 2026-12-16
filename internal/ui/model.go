@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"stave-tui/internal/practice"
 	"strings"
+	"time"
 )
 
 type Settings struct {
@@ -14,22 +15,27 @@ type Settings struct {
 	FastMode   bool
 }
 type Model struct {
-	Settings      Settings
-	Progress      practice.Progress
-	Decks         []practice.Deck
-	rng           *rand.Rand
-	width, height int
-	color, help   bool
-	autoSymbols   bool
-	settingsOpen  bool
-	previewMode   string
-	previewFast   bool
-	round         *practice.Round
-	input         string
+	Settings                 Settings
+	focus                    []practice.Focus
+	focusIndex               int
+	Progress                 practice.Progress
+	Decks                    []practice.Deck
+	rng                      *rand.Rand
+	now                      func() time.Time
+	nextDue                  time.Time
+	exhausted, scheduleError bool
+	width, height            int
+	color, help              bool
+	autoSymbols              bool
+	settingsOpen             bool
+	previewMode              string
+	previewFast              bool
+	round                    *practice.Round
+	input                    string
 }
 
 func New(decks []practice.Deck, color bool) *Model {
-	return &Model{Decks: append(decks, practice.Deck{Name: "Review"}), color: color, rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
+	return &Model{now: time.Now, Decks: append(decks, practice.Deck{Name: "Review"}), color: color, rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 }
 func (m *Model) small() bool { return m.width < 56 || m.height < 24 }
 func (m *Model) next() {
@@ -40,12 +46,15 @@ func (m *Model) next() {
 	}
 	m.input = ""
 	m.round = nil
-	if r, ok := practice.Draw(d.Cards, m.rng, review); ok {
+	r, due, ok := m.Progress.Draw(d.Cards, m.rng, m.now())
+	m.nextDue, m.exhausted = due, !ok
+	if ok {
 		m.round = &r
 	}
 }
 
 const (
+	dashboardKey    = "d"
 	settingsKey     = "s"
 	escapeAlias     = "ctrl+["
 	escapeHint      = "Esc/" + escapeAlias
@@ -100,6 +109,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.settingsKeypress(k)
 			return m, nil
 		}
+		if m.focus != nil {
+			m.dashboardKeypress(k)
+			return m, nil
+		}
 		if k == settingsKey {
 			m.settingsOpen = true
 			m.previewMode = m.Settings.SymbolMode
@@ -111,13 +124,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if k == "esc" {
+			m.scheduleError = false
 			m.round = nil
 			m.input = ""
 			return m, nil
 		}
 		if m.round == nil {
+			m.exhausted = false
 			n := len(m.Decks)
 			switch {
+			case k == dashboardKey:
+				m.openDashboard()
 			case matches(prev, k):
 				m.Settings.Cursor = (m.Settings.Cursor + n - 1) % n
 			case matches(forward, k):
@@ -143,10 +160,10 @@ func (m *Model) answer(k string) {
 	if len(k) == 1 && strings.Contains("ABCDEFGabcdefg", k) && r.Rule != practice.Degree {
 		m.input = strings.ToUpper(k)
 		if r.Rule == practice.Letter {
-			r.Submit(&m.Progress, m.input)
+			m.scheduleError = r.Submit(&m.Progress, m.input, m.now()) != nil
 		}
 	} else if r.Rule == practice.Degree && len(k) == 1 && strings.Contains("1234567", k) {
-		r.Submit(&m.Progress, k)
+		m.scheduleError = r.Submit(&m.Progress, k, m.now()) != nil
 	} else if r.Rule == practice.Spell && m.input != "" {
 		switch k {
 		case "+":
@@ -156,7 +173,7 @@ func (m *Model) answer(k string) {
 		case "n":
 			m.input = m.input[:1]
 		case "enter":
-			r.Submit(&m.Progress, m.input)
+			m.scheduleError = r.Submit(&m.Progress, m.input, m.now()) != nil
 		}
 	}
 }

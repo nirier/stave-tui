@@ -2,9 +2,10 @@ package practice
 
 import (
 	"fmt"
-	"math/rand/v2"
+	"github.com/open-spaced-repetition/go-fsrs/v4"
 	"slices"
 	"stave-tui/internal/theory"
+	"time"
 )
 
 type Rule int
@@ -97,8 +98,10 @@ func Decks() []Deck {
 
 type Score struct{ Correct, Attempts uint64 }
 type Progress struct {
-	Scores map[string]Score
-	Missed []Question
+	Scores    map[string]Score
+	Missed    []Question
+	Schedule  map[string]fsrs.Card
+	FirstSeen map[string]time.Time
 }
 
 func (p Progress) Valid(decks []Deck) bool {
@@ -112,7 +115,7 @@ func (p Progress) Valid(decks []Deck) bool {
 			return false
 		}
 	}
-	return true
+	return p.validSchedule(decks)
 }
 
 type Round struct {
@@ -121,16 +124,36 @@ type Round struct {
 	Submitted string
 }
 
-func Draw(cards []Question, r *rand.Rand, review bool) (Round, bool) {
-	if len(cards) == 0 {
-		return Round{}, false
-	}
-	return Round{Question: cards[r.IntN(len(cards))], Review: review}, true
-}
-func (r *Round) Submit(p *Progress, answer string) {
+func (r *Round) Submit(p *Progress, answer string, now time.Time) error {
 	if r.Submitted != "" || answer == "" {
-		return
+		return nil
 	}
+	id := r.id()
+	card, ok := p.Schedule[id]
+	if !ok {
+		card = fsrs.NewCard(now)
+	}
+	rating := fsrs.Again
+	if answer == r.Answer {
+		rating = fsrs.Good
+	}
+	info, err := fsrs.NewFSRS(fsrs.DefaultParam()).Next(card, now, rating)
+	if err != nil {
+		return err
+	}
+	if p.Schedule == nil {
+		p.Schedule = make(map[string]fsrs.Card)
+	}
+	if p.FirstSeen == nil {
+		p.FirstSeen = make(map[string]time.Time)
+	}
+	if p.FirstSeen[id].IsZero() {
+		p.FirstSeen[id] = now
+		if ok {
+			p.FirstSeen[id] = card.LastReview
+		}
+	}
+	p.Schedule[id] = info.Card
 	r.Submitted = answer
 	key := r.Skill
 	if r.Review {
@@ -151,4 +174,5 @@ func (r *Round) Submit(p *Progress, answer string) {
 		p.Missed = append(p.Missed, r.Question)
 	}
 	p.Scores[key] = score
+	return nil
 }
