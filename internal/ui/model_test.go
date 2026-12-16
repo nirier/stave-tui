@@ -1,0 +1,77 @@
+package ui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"stave-tui/internal/practice"
+	"stave-tui/internal/theory"
+	"strings"
+	"testing"
+)
+
+func TestKeys(t *testing.T) {
+	m := New(practice.Decks(), false)
+	key := func(k rune) tea.Cmd { _, cmd := m.Update(tea.KeyPressMsg{Code: k}); return cmd }
+	size := tea.WindowSizeMsg{Width: 56, Height: 24}
+	m.Update(size)
+	key('j')
+	key(tea.KeyUp)
+	key(tea.KeyEnter)
+	key('?')
+	key('a')
+	key(tea.KeyEsc)
+	m.Update(tea.WindowSizeMsg{Width: 20, Height: 10})
+	key('a')
+	if m.round.Submitted != "" || !strings.Contains(m.View().Content, "Resize") {
+		t.Fatal(m.round)
+	}
+	m.Update(size)
+	key('a')
+	key('b')
+	if m.Progress.Scores["Treble"].Attempts != 1 || !strings.Contains(m.View().Content, "Enter next") {
+		t.Fatal(m.View().Content)
+	}
+	key(tea.KeyEsc)
+	if m.round != nil || key('q') == nil {
+		t.Fatal("navigation")
+	}
+}
+func TestPlayable(t *testing.T) {
+	m := New(practice.Decks(), false)
+	m.Update(tea.WindowSizeMsg{Width: 56, Height: 24})
+	for _, deck := range m.Decks {
+		for _, q := range deck.Cards {
+			m.round = &practice.Round{Question: q}
+			m.input = ""
+			v := m.View().Content
+			if q.Grand && strings.Count(v, "o") != 1 {
+				t.Fatal(v)
+			}
+			if !strings.Contains(v, "? help") || strings.Count(v, "\n") >= 24 {
+				t.Fatal(v)
+			}
+			for _, k := range strings.NewReplacer("#", "+", "b", "-").Replace(q.Answer) {
+				m.answer(string(k))
+			}
+			if q.Rule == practice.Spell {
+				m.answer("enter")
+			}
+			if m.round.Submitted != q.Answer {
+				t.Fatal(q)
+			}
+		}
+	}
+}
+func TestStaff(t *testing.T) {
+	for _, tc := range []struct {
+		c        theory.Clef
+		idx, row int
+	}{
+		{theory.Treble, 30, 8}, {theory.Treble, 38, 0}, {theory.Bass, 18, 8}, {theory.Bass, 26, 0},
+		{theory.Treble, 28, 10}, {theory.Bass, 28, 0}, {theory.Treble, 26, 12}, {theory.Bass, 30, 0},
+	} {
+		lines := strings.Split(staff(practice.Question{Clef: tc.c, Note: theory.Note{Letter: theory.Letter(tc.idx % 7), Octave: tc.idx / 7}}), "\n")
+		if !strings.Contains(lines[tc.row], "--o--") {
+			t.Fatal(tc, lines)
+		}
+	}
+}

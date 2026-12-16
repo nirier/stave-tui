@@ -1,0 +1,123 @@
+package ui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"math/rand/v2"
+	"stave-tui/internal/practice"
+	"strings"
+)
+
+type Settings struct{ Cursor int }
+type Model struct {
+	Settings      Settings
+	Progress      practice.Progress
+	Decks         []practice.Deck
+	rng           *rand.Rand
+	width, height int
+	color, help   bool
+	round         *practice.Round
+	input         string
+}
+
+func New(decks []practice.Deck, color bool) *Model {
+	return &Model{Decks: append(decks, practice.Deck{Name: "Review"}), color: color, rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
+}
+func (m *Model) Init() tea.Cmd { return nil }
+func (m *Model) small() bool   { return m.width < 56 || m.height < 24 }
+func (m *Model) next() {
+	d := m.Decks[m.Settings.Cursor]
+	review := d.Name == "Review"
+	if review {
+		d.Cards = m.Progress.Missed
+	}
+	m.input = ""
+	m.round = nil
+	if r, ok := practice.Draw(d.Cards, m.rng, review); ok {
+		m.round = &r
+	}
+}
+
+const (
+	prev      = "h/k/left/up"
+	forward   = "j/l/right/down"
+	common    = "? help    q quit"
+	spellKeys = "A-G  + sharp  - flat  n natural  Enter submit"
+)
+
+func matches(keys, k string) bool {
+	for key := range strings.SplitSeq(keys, "/") {
+		if key == k {
+			return true
+		}
+	}
+	return false
+}
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch v := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = v.Width, v.Height
+	case tea.KeyPressMsg:
+		k := v.String()
+		if k == "q" {
+			return m, tea.Quit
+		}
+		if m.small() {
+			return m, nil
+		}
+		if k == "?" {
+			m.help = !m.help
+			return m, nil
+		}
+		if m.help {
+			if k == "esc" {
+				m.help = false
+			}
+			return m, nil
+		}
+		if k == "esc" {
+			m.round = nil
+			m.input = ""
+			return m, nil
+		}
+		if m.round == nil {
+			n := len(m.Decks)
+			switch {
+			case matches(prev, k):
+				m.Settings.Cursor = (m.Settings.Cursor + n - 1) % n
+			case matches(forward, k):
+				m.Settings.Cursor = (m.Settings.Cursor + 1) % n
+			case k == "enter":
+				m.next()
+			}
+		} else if m.round.Submitted != "" {
+			if k == "enter" {
+				m.next()
+			}
+		} else {
+			m.answer(k)
+		}
+	}
+	return m, nil
+}
+func (m *Model) answer(k string) {
+	r := m.round
+	if len(k) == 1 && strings.Contains("ABCDEFGabcdefg", k) && r.Rule != practice.Degree {
+		m.input = strings.ToUpper(k)
+		if r.Rule == practice.Letter {
+			r.Submit(&m.Progress, m.input)
+		}
+	} else if r.Rule == practice.Degree && len(k) == 1 && strings.Contains("1234567", k) {
+		r.Submit(&m.Progress, k)
+	} else if r.Rule == practice.Spell && m.input != "" {
+		switch k {
+		case "+":
+			m.input = m.input[:1] + "#"
+		case "-":
+			m.input = m.input[:1] + "b"
+		case "n":
+			m.input = m.input[:1]
+		case "enter":
+			r.Submit(&m.Progress, m.input)
+		}
+	}
+}
