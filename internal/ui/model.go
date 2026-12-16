@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-type Settings struct{ Cursor int }
+type Settings struct {
+	Cursor  int
+	Chinese bool
+}
 type Model struct {
 	Settings      Settings
 	Progress      practice.Progress
@@ -38,10 +41,10 @@ func (m *Model) next() {
 }
 
 const (
-	prev      = "h/k/left/up"
-	forward   = "j/l/right/down"
-	common    = "? help    q quit"
-	spellKeys = "A-G  + sharp  - flat  n natural  Enter submit"
+	prev        = "h/k/left/up"
+	forward     = "j/l/right/down"
+	languageKey = "ctrl+l"
+	spellKeys   = "A-G  + sharp  - flat  n natural  Enter submit"
 )
 
 func matches(keys, k string) bool {
@@ -58,6 +61,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = v.Width, v.Height
 	case tea.KeyPressMsg:
 		k := v.String()
+		if k == languageKey {
+			m.Settings.Chinese = !m.Settings.Chinese
+			return m, nil
+		}
 		if k == "q" {
 			return m, tea.Quit
 		}

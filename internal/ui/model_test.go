@@ -2,6 +2,7 @@ package ui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	lg "charm.land/lipgloss/v2"
 	"stave-tui/internal/practice"
 	"stave-tui/internal/theory"
 	"strings"
@@ -69,9 +70,61 @@ func TestStaff(t *testing.T) {
 		{theory.Treble, 30, 8}, {theory.Treble, 38, 0}, {theory.Bass, 18, 8}, {theory.Bass, 26, 0},
 		{theory.Treble, 28, 10}, {theory.Bass, 28, 0}, {theory.Treble, 26, 12}, {theory.Bass, 30, 0},
 	} {
-		lines := strings.Split(staff(practice.Question{Clef: tc.c, Note: theory.Note{Letter: theory.Letter(tc.idx % 7), Octave: tc.idx / 7}}), "\n")
+		lines := strings.Split((&Model{}).staff(practice.Question{Clef: tc.c, Note: theory.Note{Letter: theory.Letter(tc.idx % 7), Octave: tc.idx / 7}}), "\n")
 		if !strings.Contains(lines[tc.row], "--o--") {
 			t.Fatal(tc, lines)
+		}
+	}
+}
+
+func TestLanguageToggle(t *testing.T) {
+	m := New(practice.Decks(), false)
+	toggle := func() { m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl}) }
+	check := func(want string) {
+		t.Helper()
+		if v := m.View().Content; !strings.Contains(v, want) || lg.Width(v) > 56 {
+			t.Fatal(v)
+		}
+	}
+	toggle()
+	check("请调整")
+	m.Update(tea.WindowSizeMsg{Width: 56, Height: 24})
+	check("和声小调音阶")
+	m.Update(tea.KeyPressMsg{Code: '?'})
+	check("还原号")
+	toggle()
+	check("Quick guide")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.round = &practice.Round{Question: practice.Question{Skill: "Melodic minor", Prompt: "A Melodic minor ascending / degree 6 = ?", Answer: "F#", Rule: practice.Spell}}
+	m.answer("f")
+	toggle()
+	check("A 旋律小调音阶上行 / 第 6 级音是？")
+	check("F_")
+	m.answer("enter")
+	check("正确答案：F#")
+	toggle()
+	check("Correct answer: F#")
+	if m.Progress.Scores["Melodic minor"].Attempts != 1 {
+		t.Fatal(m.Progress)
+	}
+}
+
+func TestChineseDecks(t *testing.T) {
+	m := New(practice.Decks(), false)
+	m.Settings.Chinese = true
+	for _, d := range m.Decks {
+		for _, q := range d.Cards {
+			m.round = &practice.Round{Question: q, Review: true}
+			if m.term(q.Skill) == q.Skill || m.prompt(q.Prompt) == q.Prompt {
+				t.Fatal(q)
+			}
+			for _, answer := range []string{"", "X"} {
+				m.round.Submitted = answer
+				v := m.exercise()
+				if lg.Width(v) > 56 || lg.Height(v) > 24 || !strings.Contains(v, "ctrl+l") {
+					t.Fatal(v)
+				}
+			}
 		}
 	}
 }

@@ -113,6 +113,18 @@ Defer abstractions for intervals, chords, rhythm and sight reading until needed.
   questions, submit immediately. When spelling matters, show accidental controls
   and confirm the complete answer with `Enter`.
 
+## English and Simplified Chinese
+
+- Ship every new or changed feature with both English and Simplified Chinese
+  text. Translate musical terms consistently across menus, staff labels,
+  generated prompts, feedback, help, shortcut hints and error messages.
+- Keep translations in the UI. Preserve note spelling, notation symbols,
+  grading rules and saved progress identifiers across languages.
+- Support `Ctrl+L` on every screen and overlay. Switch immediately while
+  preserving the current question, selection, pending input and progress.
+- Test affected views in both languages. Check for missing translations,
+  alignment and clipping at the minimum supported terminal size.
+
 ## Verification and code quality
 
 - Put table-driven Go tests beside the package under test. Use independently

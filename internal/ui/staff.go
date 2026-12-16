@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func staff(q practice.Question) string {
+func (m *Model) staff(q practice.Question) string {
 	clefs := []theory.Clef{q.Clef}
 	if q.Grand {
 		clefs = []theory.Clef{theory.Treble, theory.Bass}
@@ -23,7 +23,7 @@ func staff(q practice.Question) string {
 					}
 					line[16] = 'o'
 				}
-				rows = append(rows, "       |"+string(line)+"|")
+				rows = append(rows, "         |"+string(line)+"|")
 			}
 		}
 		pos := q.Note.Index() - c.Bottom()
@@ -48,9 +48,9 @@ func staff(q practice.Question) string {
 			}
 			label := ""
 			if y == 4 {
-				label = string(c)
+				label = m.term(string(c))
 			}
-			rows = append(rows, fmt.Sprintf("%-7s|%s|", label, line))
+			rows = append(rows, fmt.Sprintf("%s|%s|", column(label, 9), line))
 		}
 	}
 	return strings.Join(rows, "\n")
