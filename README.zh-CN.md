@@ -30,6 +30,11 @@ chmod +x stave-tui-linux-amd64-static
 
 在 Windows 终端中运行下载的 .exe 文件。
 
+## 命令行
+
+运行 `stave-tui` 开始练习。使用 `-h` 或 `--help` 查看帮助，使用 `-v` 或
+`--version` 查看发布标签（开发构建显示 `dev`）。
+
 ## 按键
 
 | 按键 | 操作 |

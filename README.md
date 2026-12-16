@@ -32,6 +32,11 @@ chmod +x stave-tui-linux-amd64-static
 
 On Windows, run the downloaded .exe in a terminal.
 
+## Command line
+
+Run `stave-tui` to start practicing. Use `-h` or `--help` for help and `-v` or
+`--version` for the release tag (`dev` for development builds).
+
 ## Controls
 
 | Key | Action |

@@ -1,22 +1,54 @@
 package main
 
 import (
-	tea "charm.land/bubbletea/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+
+	tea "charm.land/bubbletea/v2"
+
 	"stave-tui/internal/practice"
 	"stave-tui/internal/storage"
 	"stave-tui/internal/ui"
 )
 
+// Release builds set version with -ldflags -X.
+var version = "dev"
+
+const usage = `Usage / 用法
+  stave-tui                Start piano practice / 开始钢琴练习
+            -h, --help     Show help and exit / 显示帮助并退出
+            -v, --version  Show version and exit / 显示版本号并退出
+`
+
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	os.Exit(execute(os.Args[1:], os.Stdout, os.Stderr))
 }
+
+func execute(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		if err := run(); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "-h", "--help":
+			fmt.Fprint(stdout, usage)
+			return 0
+		case "-v", "--version":
+			fmt.Fprintln(stdout, "stave-tui", version)
+			return 0
+		}
+	}
+	fmt.Fprintf(stderr, "Invalid arguments / 参数无效 %q\n%s", args, usage)
+	return 2
+}
+
 func run() error {
 	base, err := os.UserConfigDir()
 	if err != nil {

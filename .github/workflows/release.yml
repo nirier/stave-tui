@@ -20,6 +20,8 @@ jobs:
       - uses: extractions/setup-just@v3
       - run: just check
       - name: Build binaries and verify static Linux builds
+        env:
+          STAVE_VERSION: ${{ github.ref_name }}
         run: |
           for arch in amd64 arm64; do
             for os in linux darwin windows; do
