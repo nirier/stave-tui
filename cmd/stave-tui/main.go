@@ -34,6 +34,12 @@ func run() error {
 	if err := storage.Load(settings, &m.Settings); err != nil {
 		return fmt.Errorf("%s: %w", settings, err)
 	}
+	if !m.Settings.ValidSymbolMode() {
+		if m.Settings.Chinese {
+			return fmt.Errorf("%s 中的五线谱显示模式无效", settings)
+		}
+		return fmt.Errorf("invalid staff display mode in %s", settings)
+	}
 	if m.Settings.Cursor < 0 || m.Settings.Cursor >= len(m.Decks) {
 		return fmt.Errorf("invalid selection in %s", settings)
 	}

@@ -34,9 +34,12 @@ A-G answers letter questions immediately.
 `+m.spelling()+`
 
 Misses stay in Review until answered correctly.
+`+settingsKey+` settings   `+practiceFastKey+` toggle fast mode in practice
+Fast mode skips ahead on correct answers.
+After mistakes, press Enter to continue.
 Progress saves when you quit.
 
-? / Esc close    q quit  `, `五线谱从下往上读
+? / `+escapeHint+` close    q quit  `, `五线谱从下往上读
   高音谱表  线 E G B D F   间 F A C E
   低音谱表  线 G B D F A   间 A C E G
   o 符头    # 升号    b 降号    n 还原号
@@ -51,15 +54,23 @@ Progress saves when you quit.
 `+m.spelling()+`
 
 错题会保留在复习列表中，直到答对。
+`+settingsKey+` 设置   练习中按 `+practiceFastKey+` 切换快速模式
+快速模式下答对自动进入下一题。
+答错后按 Enter 继续。
 退出时自动保存进度。
 
-? / Esc 关闭    q 退出  `) + m.languageHint()
+? / `+escapeHint+` 关闭    q 退出  `) + m.languageHint()
+	case m.settingsOpen:
+		body = m.displaySettings()
 	case m.round == nil:
 		body = m.menu()
 	default:
 		body = m.exercise()
 	}
 	if !m.small() {
+		if !m.help && !m.settingsOpen {
+			body = lg.Place(56, 24, lg.Left, lg.Top, body)
+		}
 		body = lg.Place(m.width, m.height, lg.Center, lg.Center, body)
 	}
 	v := tea.NewView(body)
@@ -68,7 +79,9 @@ Progress saves when you quit.
 }
 func (m *Model) menu() string {
 	var b strings.Builder
-	fmt.Fprintln(&b, m.accent(m.text("STAVE  /  Piano practice", "STAVE  /  钢琴练习"))+m.text("           Correct / Total", "             正确 / 总数"))
+	const scoreColumn = 31
+	title := m.accent(m.text("STAVE  /  Piano practice", "STAVE  /  钢琴练习"))
+	fmt.Fprintln(&b, column(title, scoreColumn)+m.text("Correct / Total", "正确 / 总数"))
 	for i, d := range m.Decks {
 		switch i {
 		case 0:
@@ -87,14 +100,15 @@ func (m *Model) menu() string {
 		if s.Attempts > 0 {
 			score = fmt.Sprintf("%d/%d  %.0f%%", s.Correct, s.Attempts, 100*float64(s.Correct)/float64(s.Attempts))
 		}
-		line := column(name, 29) + score
+		line := column(name, scoreColumn-2) + score
 		if i == m.Settings.Cursor {
 			fmt.Fprintln(&b, m.accent("> "+line))
 		} else {
 			fmt.Fprintln(&b, "  "+line)
 		}
 	}
-	fmt.Fprintf(&b, m.text("\n%s prev    %s next\nEnter start    %s", "\n%s 上一项    %s 下一项\nEnter 开始    %s"), prev, forward, m.common())
+	b.WriteString(strings.Repeat("\n", max(0, 23-lg.Height(b.String()))))
+	fmt.Fprintf(&b, m.text("%s prev    %s next\nEnter start  %s settings  %s", "%s 上一项    %s 下一项\nEnter 开始  %s 设置  %s"), prev, forward, settingsKey, m.common())
 	return b.String()
 }
 func (m *Model) exercise() string {
@@ -113,11 +127,17 @@ func (m *Model) exercise() string {
 		lines = append(lines, "")
 	}
 	if r.Submitted != "" {
-		result := m.text("Correct!  ", "答对了！  ") + r.Answer
-		if r.Submitted != r.Answer {
-			result = m.text("You chose ", "你的答案：") + r.Submitted + m.text("    Correct answer: ", "    正确答案：") + r.Answer
+		if r.Submitted == r.Answer {
+			lines = append(lines, m.accent(m.text("Correct!  ", "答对了！  ")+r.Answer))
+		} else {
+			wrong, correct := m.mistake()
+			if r.Grand {
+				lines[1] = lg.JoinHorizontal(lg.Center, lines[1], "  ", wrong+"\n\n"+correct)
+			} else {
+				lines = append(lines, lg.JoinHorizontal(lg.Top, wrong, "     ", correct))
+			}
 		}
-		lines = append(lines, m.accent(result), m.text("Enter next    Esc menu    ", "Enter 下一题  Esc 菜单  ")+m.common())
+		lines = append(lines, m.text("Enter next  ", "Enter下题 ")+escapeHint+m.text(" menu  ", " 菜单 ")+m.common())
 	} else {
 		hint := m.text("A-G answer", "A-G 作答")
 		switch r.Rule {
@@ -127,7 +147,24 @@ func (m *Model) exercise() string {
 			lines = append(lines, m.text("Your note: ", "你的音名：")+m.input+"_")
 			hint = m.spelling()
 		}
-		lines = append(lines, hint, m.text("Esc menu    ", "Esc 菜单    ")+m.common())
+		lines = append(lines, hint, escapeHint+m.text(" menu  ", " 菜单 ")+m.common())
 	}
-	return strings.Join(lines, "\n")
+	mode := m.text("Normal", "普通")
+	if m.Settings.FastMode {
+		mode = m.text("Fast", "快速")
+	}
+	controls := fmt.Sprintf(m.text("%s settings  %s switch [%s]", "%s 设置  %s 切换模式 [%s]"), settingsKey, practiceFastKey, mode)
+	if r.Grand && (r.Submitted == "" || r.Submitted == r.Answer) {
+		lines[len(lines)-2], lines[len(lines)-1] = lines[len(lines)-1], lines[len(lines)-2]+"  "+controls
+	} else {
+		lines = append(lines, controls)
+	}
+	// Keep the controls on the same rows across exercises.
+	footer := len(lines) - 2
+	if !r.Grand && r.Submitted == "" {
+		footer--
+	}
+	content := strings.Join(lines[:footer], "\n")
+	hints := strings.Join(lines[footer:], "\n")
+	return content + strings.Repeat("\n", max(1, 25-lg.Height(content)-lg.Height(hints))) + hints
 }

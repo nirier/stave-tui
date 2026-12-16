@@ -44,7 +44,7 @@ func TestPlayable(t *testing.T) {
 			m.round = &practice.Round{Question: q}
 			m.input = ""
 			v := m.View().Content
-			if q.Grand && strings.Count(v, "o") != 1 {
+			if q.Grand && strings.Count(m.staff(q), "o") != 1 {
 				t.Fatal(v)
 			}
 			if !strings.Contains(v, "? help") || strings.Count(v, "\n") >= 24 {
@@ -126,5 +126,70 @@ func TestChineseDecks(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestMenuExerciseAlignment(t *testing.T) {
+	m := New(practice.Decks(), false)
+	for _, zh := range []bool{false, true} {
+		m.Settings.Chinese = zh
+		for _, size := range []tea.WindowSizeMsg{{Width: 56, Height: 24}, {Width: 93, Height: 35}} {
+			m.Update(size)
+			rows := strings.Split(m.View().Content, "\n")
+			top := 0
+			for strings.TrimSpace(rows[top]) == "" {
+				top++
+			}
+			left := strings.Index(rows[top], "STAVE")
+			header, _, ok := strings.Cut(rows[top], m.text("Correct / Total", "正确 / 总数"))
+			if !ok || lg.Width(header) != left+31 {
+				t.Fatal(rows[top])
+			}
+			count := 0
+			for _, row := range rows {
+				if prefix, _, ok := strings.Cut(row, "--"); ok {
+					count++
+					if lg.Width(prefix) != left+31 {
+						t.Fatal(row)
+					}
+				}
+			}
+			if count != len(m.Decks) {
+				t.Fatal(count)
+			}
+			for i := range m.Decks[:len(m.Decks)-1] {
+				m.Settings.Cursor = i
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+				view := strings.Split(m.View().Content, "\n")
+				if strings.Index(view[top], strings.TrimSpace(view[top])) != left || strings.TrimSpace(view[top]) == "" || !strings.Contains(view[top+23], "ctrl+") {
+					t.Fatal(strings.Join(view, "\n"))
+				}
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+			}
+		}
+	}
+}
+
+func TestEscapeBindings(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: '[', Mod: tea.ModCtrl}} {
+		t.Run(key.String(), func(t *testing.T) {
+			m := New(practice.Decks(), false)
+			m.Update(tea.WindowSizeMsg{Width: 56, Height: 24})
+			for _, k := range []rune{tea.KeyEnter, 's', 'f', '?'} {
+				m.Update(tea.KeyPressMsg{Code: k})
+			}
+			m.Update(key)
+			if m.help || !m.settingsOpen {
+				t.Fatal("expected settings")
+			}
+			m.Update(key)
+			if m.settingsOpen || m.Settings.FastMode || m.round == nil {
+				t.Fatal("expected cancellation")
+			}
+			m.Update(key)
+			if m.round != nil || len(m.Progress.Scores) != 0 {
+				t.Fatal("expected menu without grading")
+			}
+		})
 	}
 }

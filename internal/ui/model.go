@@ -8,8 +8,10 @@ import (
 )
 
 type Settings struct {
-	Cursor  int
-	Chinese bool
+	Cursor     int
+	Chinese    bool
+	SymbolMode string
+	FastMode   bool
 }
 type Model struct {
 	Settings      Settings
@@ -18,6 +20,10 @@ type Model struct {
 	rng           *rand.Rand
 	width, height int
 	color, help   bool
+	autoSymbols   bool
+	settingsOpen  bool
+	previewMode   string
+	previewFast   bool
 	round         *practice.Round
 	input         string
 }
@@ -25,8 +31,7 @@ type Model struct {
 func New(decks []practice.Deck, color bool) *Model {
 	return &Model{Decks: append(decks, practice.Deck{Name: "Review"}), color: color, rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 }
-func (m *Model) Init() tea.Cmd { return nil }
-func (m *Model) small() bool   { return m.width < 56 || m.height < 24 }
+func (m *Model) small() bool { return m.width < 56 || m.height < 24 }
 func (m *Model) next() {
 	d := m.Decks[m.Settings.Cursor]
 	review := d.Name == "Review"
@@ -41,10 +46,15 @@ func (m *Model) next() {
 }
 
 const (
-	prev        = "h/k/left/up"
-	forward     = "j/l/right/down"
-	languageKey = "ctrl+l"
-	spellKeys   = "A-G  + sharp  - flat  n natural  Enter submit"
+	settingsKey     = "s"
+	escapeAlias     = "ctrl+["
+	escapeHint      = "Esc/" + escapeAlias
+	fastKey         = "f"
+	practiceFastKey = "ctrl+f"
+	prev            = "h/k/left/up"
+	forward         = "j/l/right/down"
+	languageKey     = "ctrl+l"
+	spellKeys       = "A-G  + sharp  - flat  n natural  Enter submit"
 )
 
 func matches(keys, k string) bool {
@@ -57,10 +67,15 @@ func matches(keys, k string) bool {
 }
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case symbolsMsg:
+		m.autoSymbols = bool(v)
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
 	case tea.KeyPressMsg:
 		k := v.String()
+		if k == escapeAlias {
+			k = "esc"
+		}
 		if k == languageKey {
 			m.Settings.Chinese = !m.Settings.Chinese
 			return m, nil
@@ -79,6 +94,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if k == "esc" {
 				m.help = false
 			}
+			return m, nil
+		}
+		if m.settingsOpen {
+			m.settingsKeypress(k)
+			return m, nil
+		}
+		if k == settingsKey {
+			m.settingsOpen = true
+			m.previewMode = m.Settings.SymbolMode
+			m.previewFast = m.Settings.FastMode
+			return m, nil
+		}
+		if m.round != nil && k == practiceFastKey {
+			m.Settings.FastMode = !m.Settings.FastMode
 			return m, nil
 		}
 		if k == "esc" {
@@ -102,6 +131,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		} else {
 			m.answer(k)
+			if m.Settings.FastMode && m.round.Submitted != "" && m.round.Submitted == m.round.Answer {
+				m.next()
+			}
 		}
 	}
 	return m, nil

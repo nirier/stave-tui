@@ -17,7 +17,7 @@ func (m *Model) languageHint() string {
 }
 
 func (m *Model) common() string {
-	return m.text("? help  q quit  ", "? 帮助  q 退出  ") + m.languageHint()
+	return m.text("? help  q quit  ", "? 帮助 q 退出 ") + m.languageHint()
 }
 
 func (m *Model) spelling() string {
