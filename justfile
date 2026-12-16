@@ -16,3 +16,20 @@ static $GOOS=`go env GOOS` $GOARCH=`go env GOARCH`:
 check:
     go vet ./...
     go test ./...
+
+# Toggle GitHub visibility for origin / 切换 origin 仓库的公开与私有状态
+toggle-visibility:
+    #!/bin/sh
+    set -eu
+    repo=$(git remote get-url origin)
+    current=$(gh repo view "$repo" --json visibility --jq .visibility)
+    case "$current" in
+        PUBLIC) target=private ;;
+        PRIVATE) target=public ;;
+        *) echo "Unsupported visibility / 不支持的可见性 $current" >&2; exit 1 ;;
+    esac
+    printf '%s %s -> %s. Continue? / 确认切换？ [y/N] ' "$repo" "$current" "$target"
+    read -r answer
+    case "$answer" in
+        y|Y|yes|YES) gh repo edit "$repo" --visibility "$target" --accept-visibility-change-consequences ;;
+    esac
