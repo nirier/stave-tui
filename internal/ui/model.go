@@ -13,6 +13,8 @@ type Settings struct {
 	Chinese    bool
 	SymbolMode string
 	FastMode   bool
+	Countdown  bool
+	Seconds    int
 }
 type Model struct {
 	Settings                 Settings
@@ -30,6 +32,10 @@ type Model struct {
 	settingsOpen             bool
 	previewMode              string
 	previewFast              bool
+	previewCountdown         bool
+	previewSeconds           int
+	early                    bool
+	clock                    questionClock
 	round                    *practice.Round
 	input                    string
 }
@@ -46,14 +52,20 @@ func (m *Model) next() {
 	}
 	m.input = ""
 	m.round = nil
-	r, due, ok := m.Progress.Draw(d.Cards, m.rng, m.now())
+	r, due, ok := m.Progress.DrawWithEarlyReview(d.Cards, m.rng, m.now(), m.early)
 	m.nextDue, m.exhausted = due, !ok
 	if ok {
 		m.round = &r
+	} else {
+		m.early = false
 	}
 }
 
 const (
+	earlyKey        = "y"
+	timerKey        = "t"
+	lessKey         = "-"
+	moreKey         = "+"
 	dashboardKey    = "d"
 	settingsKey     = "s"
 	escapeAlias     = "ctrl+["
@@ -74,7 +86,7 @@ func matches(keys, k string) bool {
 	}
 	return false
 }
-func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *Model) handle(msg tea.Msg) tea.Cmd {
 	switch v := msg.(type) {
 	case symbolsMsg:
 		m.autoSymbols = bool(v)
@@ -87,49 +99,57 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if k == languageKey {
 			m.Settings.Chinese = !m.Settings.Chinese
-			return m, nil
+			return nil
 		}
 		if k == "q" {
-			return m, tea.Quit
+			return tea.Quit
 		}
 		if m.small() {
-			return m, nil
+			return nil
 		}
 		if k == "?" {
 			m.help = !m.help
-			return m, nil
+			return nil
 		}
 		if m.help {
 			if k == "esc" {
 				m.help = false
 			}
-			return m, nil
+			return nil
 		}
 		if m.settingsOpen {
 			m.settingsKeypress(k)
-			return m, nil
+			return nil
 		}
 		if m.focus != nil {
 			m.dashboardKeypress(k)
-			return m, nil
+			return nil
 		}
 		if k == settingsKey {
 			m.settingsOpen = true
 			m.previewMode = m.Settings.SymbolMode
 			m.previewFast = m.Settings.FastMode
-			return m, nil
+			m.previewCountdown = m.Settings.Countdown
+			m.previewSeconds = m.Settings.seconds()
+			return nil
 		}
 		if m.round != nil && k == practiceFastKey {
 			m.Settings.FastMode = !m.Settings.FastMode
-			return m, nil
+			return nil
 		}
 		if k == "esc" {
+			m.early, m.exhausted = false, false
 			m.scheduleError = false
 			m.round = nil
 			m.input = ""
-			return m, nil
+			return nil
 		}
 		if m.round == nil {
+			if k == earlyKey && m.exhausted && !m.nextDue.IsZero() {
+				m.early = true
+				m.next()
+				return nil
+			}
 			m.exhausted = false
 			n := len(m.Decks)
 			switch {
@@ -142,18 +162,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case k == "enter":
 				m.next()
 			}
-		} else if m.round.Submitted != "" {
+		} else if m.round.Done() {
 			if k == "enter" {
 				m.next()
 			}
 		} else {
 			m.answer(k)
-			if m.Settings.FastMode && m.round.Submitted != "" && m.round.Submitted == m.round.Answer {
+			if m.Settings.FastMode && m.round.Done() && m.round.Submitted == m.round.Answer {
 				m.next()
 			}
 		}
 	}
-	return m, nil
+	return nil
 }
 func (m *Model) answer(k string) {
 	r := m.round

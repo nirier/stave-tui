@@ -42,6 +42,9 @@ func (m *Model) mistake() (string, string) {
 		return lg.JoinVertical(lg.Center, label+answer, largeAnswer(answer))
 	}
 	wrong := panel(bad, r.Submitted)
+	if r.TimedOut {
+		wrong = m.text("Time up!", "超时！")
+	}
 	correct := panel(good, r.Answer)
 	if m.color {
 		wrong = lg.NewStyle().Bold(true).Foreground(lg.Color("#FF5555")).Render(wrong)

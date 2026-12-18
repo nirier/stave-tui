@@ -6,12 +6,12 @@ Practice reading piano music in your terminal. Start with treble or bass clef,
 then try the grand staff, ledger lines and accidentals. Scale exercises cover
 major, natural minor, harmonic minor, melodic minor and key signatures.
 
-Practice is untimed by default. Read the feedback and press Enter when ready.
+Free mode shows elapsed time per question by default. Press **s** for settings, **t** to toggle countdown and **-** / **+** to adjust the limit (1–600 seconds, default 10). Press **Enter** to apply from the next question. Help, settings and the resize prompt pause the timer. A timeout counts as a mistake. Read the feedback and press Enter when ready.
 Missed questions stay in Review until you answer them correctly.
 
 Press **d** in the menu to see estimated recall, coverage, due cards and outstanding mistakes by skill. Press **d** again to refresh or **Enter** to practice the selected skill. FSRS models forgetting over time and spaces reviews. Among due cards, the lowest predicted recall comes first. Inspired by Jost’s law, ties to the nearest percentage point favor earlier learning dates. Older saves use the earliest available review date.
 
-Answer from memory before seeing feedback. FSRS uses a 90% retention target and grades mistakes as Again and correct answers as Good. Each deck offers due reviews first, then unseen questions. When both run out, the menu shows the next local review time. The missed list only offers due mistakes. Review scores include all scheduled repeats across decks.
+Answer from memory before seeing feedback. FSRS uses a 90% retention target and grades mistakes as Again and correct answers as Good. Each deck offers due reviews first, then unseen questions. When both run out, the menu shows the next local review time. Press **y** at the prompt to practice early until you leave the deck. This also works in the missed list. Early reviews start with the next scheduled card, count toward review scores and update FSRS.
 
 ## Download
 

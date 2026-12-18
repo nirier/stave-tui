@@ -66,6 +66,12 @@ func run() error {
 	if err := storage.Load(settings, &m.Settings); err != nil {
 		return fmt.Errorf("%s: %w", settings, err)
 	}
+	if !m.Settings.ValidTimer() {
+		if m.Settings.Chinese {
+			return fmt.Errorf("%s 中的倒计时时长无效", settings)
+		}
+		return fmt.Errorf("invalid countdown duration in %s", settings)
+	}
 	if !m.Settings.ValidSymbolMode() {
 		if m.Settings.Chinese {
 			return fmt.Errorf("%s 中的五线谱显示模式无效", settings)

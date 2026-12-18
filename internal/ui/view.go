@@ -24,7 +24,6 @@ func (m *Model) View() tea.View {
   Treble    E G B D F     spaces    F A C E
   Bass      G B D F A     spaces    A C E G
   o note     # sharp     b flat     n natural
-
 Degree 1 is the tonic in either direction.
 Harmonic minor raises 7. Melodic minor raises
 6 and 7 going up, then uses natural minor down.
@@ -39,12 +38,13 @@ Misses stay in Review until answered correctly.
 `+settingsKey+` settings   `+practiceFastKey+` toggle fast mode in practice
 Fast mode skips ahead on correct answers.
 After mistakes, press Enter to continue.
+Settings: `+timerKey+` timer, `+lessKey+`/`+moreKey+` seconds. Timeout = miss.
+Press `+earlyKey+` when offered to review early.
 Progress saves when you quit.
 ? / `+escapeHint+` close    q quit  `, `五线谱从下往上读
   高音谱表  线 E G B D F   间 F A C E
   低音谱表  线 G B D F A   间 A C E G
   o 符头    # 升号    b 降号    n 还原号
-
 音阶上行或下行时，主音都是第 1 级音。
 和声小调升高第 7 级音。
 旋律小调上行升高第 6、7 级音，
@@ -58,8 +58,9 @@ Progress saves when you quit.
 FSRS 优先安排到期复习，再出新题。
 错题会保留在复习列表中，直到答对。
 `+settingsKey+` 设置   练习中按 `+practiceFastKey+` 切换快速模式
-快速模式下答对自动进入下一题。
-答错后按 Enter 继续。
+快速模式答对自动继续，答错按 Enter 继续。
+设置中按 `+timerKey+` 切换计时，`+lessKey+`/`+moreKey+` 调整秒数。超时算错。
+看到提前复习提示时按 `+earlyKey+` 继续练习。
 退出时自动保存进度。
 ? / `+escapeHint+` 关闭    q 退出  `) + m.languageHint()
 	case m.settingsOpen:
@@ -116,7 +117,7 @@ func (m *Model) menu() string {
 		if m.nextDue.IsZero() {
 			fmt.Fprintln(&b, m.text("No missed questions.", "暂无错题。"))
 		} else {
-			fmt.Fprintln(&b, m.text("Next review  ", "下次复习  ")+m.nextDue.Local().Format("2006-01-02 15:04:05"))
+			fmt.Fprintln(&b, m.text("Next review  ", "下次复习  ")+m.nextDue.Local().Format("2006-01-02 15:04:05")+"  "+m.text("Review early? ", "提前复习？")+earlyKey)
 		}
 	}
 	b.WriteString(strings.Repeat("\n", max(0, 23-lg.Height(b.String()))))
@@ -133,12 +134,13 @@ func (m *Model) exercise() string {
 	if r.Grand {
 		lines = []string{m.accent(title + "  /  " + m.prompt(r.Prompt))}
 	}
+	lines[0] = column(lines[0], 41) + m.timerLabel()
 	if r.Clef != "" {
 		lines = append(lines, m.staff(r.Question))
 	} else {
 		lines = append(lines, "")
 	}
-	if r.Submitted != "" {
+	if r.Done() {
 		if r.Submitted == r.Answer {
 			lines = append(lines, m.accent(m.text("Correct!  ", "答对了！  ")+r.Answer))
 		} else {
@@ -169,14 +171,14 @@ func (m *Model) exercise() string {
 	if m.scheduleError {
 		lines[0] = m.text("Scheduling failed. Esc to return.", "复习调度失败，按 Esc 返回。")
 	}
-	if r.Grand && (r.Submitted == "" || r.Submitted == r.Answer) {
+	if r.Grand && (!r.Done() || r.Submitted == r.Answer) {
 		lines[len(lines)-2], lines[len(lines)-1] = lines[len(lines)-1], lines[len(lines)-2]+"  "+controls
 	} else {
 		lines = append(lines, controls)
 	}
 	// Keep the controls on the same rows across exercises.
 	footer := len(lines) - 2
-	if !r.Grand && r.Submitted == "" {
+	if !r.Grand && !r.Done() {
 		footer--
 	}
 	content := strings.Join(lines[:footer], "\n")

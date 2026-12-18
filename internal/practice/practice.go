@@ -122,10 +122,24 @@ type Round struct {
 	Question
 	Review    bool
 	Submitted string
+	TimedOut  bool
+}
+
+func (r Round) Done() bool { return r.TimedOut || r.Submitted != "" }
+
+func (r *Round) Timeout(p *Progress, now time.Time) error {
+	return r.grade(p, "", now)
 }
 
 func (r *Round) Submit(p *Progress, answer string, now time.Time) error {
-	if r.Submitted != "" || answer == "" {
+	if answer == "" {
+		return nil
+	}
+	return r.grade(p, answer, now)
+}
+
+func (r *Round) grade(p *Progress, answer string, now time.Time) error {
+	if r.Done() {
 		return nil
 	}
 	id := r.id()
@@ -134,7 +148,7 @@ func (r *Round) Submit(p *Progress, answer string, now time.Time) error {
 		card = fsrs.NewCard(now)
 	}
 	rating := fsrs.Again
-	if answer == r.Answer {
+	if answer != "" && answer == r.Answer {
 		rating = fsrs.Good
 	}
 	info, err := fsrs.NewFSRS(fsrs.DefaultParam()).Next(card, now, rating)
@@ -155,6 +169,7 @@ func (r *Round) Submit(p *Progress, answer string, now time.Time) error {
 	}
 	p.Schedule[id] = info.Card
 	r.Submitted = answer
+	r.TimedOut = answer == ""
 	key := r.Skill
 	if r.Review {
 		key = "Review"
@@ -165,7 +180,7 @@ func (r *Round) Submit(p *Progress, answer string, now time.Time) error {
 	score := p.Scores[key]
 	score.Attempts++
 	i := slices.Index(p.Missed, r.Question)
-	if answer == r.Answer {
+	if answer != "" && answer == r.Answer {
 		score.Correct++
 		if r.Review && i >= 0 {
 			p.Missed = slices.Delete(p.Missed, i, i+1)

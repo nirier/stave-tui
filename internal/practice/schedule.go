@@ -66,6 +66,7 @@ type Focus struct {
 	best                    priority
 	review                  Question
 	next                    time.Time
+	upcoming                Question
 	fresh                   []Question
 }
 
@@ -96,7 +97,7 @@ func (p Progress) inspect(cards []Question, now time.Time) Focus {
 			f.Recall += recall
 			if c.Due.After(now) {
 				if f.next.IsZero() || c.Due.Before(f.next) {
-					f.next = c.Due
+					f.next, f.upcoming = c.Due, q
 				}
 				continue
 			}
@@ -138,12 +139,21 @@ func (p Progress) Dashboard(decks []Deck, now time.Time) []Focus {
 }
 
 func (p Progress) Draw(cards []Question, rng *rand.Rand, now time.Time) (Round, time.Time, bool) {
+	return p.DrawWithEarlyReview(cards, rng, now, false)
+}
+
+// DrawWithEarlyReview falls back to the next scheduled card only after
+// exhausting due and unseen cards.
+func (p Progress) DrawWithEarlyReview(cards []Question, rng *rand.Rand, now time.Time, early bool) (Round, time.Time, bool) {
 	f := p.inspect(cards, now)
 	if f.Due > 0 {
 		return Round{Question: f.review, Review: true}, time.Time{}, true
 	}
 	if len(f.fresh) > 0 {
 		return Round{Question: f.fresh[rng.IntN(len(f.fresh))]}, time.Time{}, true
+	}
+	if early && !f.next.IsZero() {
+		return Round{Question: f.upcoming, Review: true}, time.Time{}, true
 	}
 	return Round{}, f.next, false
 }
