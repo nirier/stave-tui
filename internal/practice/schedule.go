@@ -13,6 +13,9 @@ import (
 
 // Prompt is the canonical deck text, independent of the UI language.
 func (q Question) id() string {
+	if q.Rule >= Keyboard {
+		return q.Skill + "/" + string(q.Clef) + "/" + q.Prompt
+	}
 	if q.Clef != "" {
 		return fmt.Sprintf("%s/%s/%d/%s", q.Skill, q.Clef, q.Note.Index(), q.Mark)
 	}
@@ -24,6 +27,11 @@ func (p Progress) validSchedule(decks []Deck) bool {
 	for _, d := range decks {
 		for _, q := range d.Cards {
 			ids[q.id()] = true
+		}
+	}
+	for _, a := range p.History {
+		if !ids[a.Card] || !a.Valid() {
+			return false
 		}
 	}
 	scheduler := fsrs.NewFSRS(fsrs.DefaultParam())
@@ -68,6 +76,7 @@ type Focus struct {
 	next                    time.Time
 	upcoming                Question
 	fresh                   []Question
+	due                     []ranked
 }
 
 func (p Progress) inspect(cards []Question, now time.Time) Focus {
@@ -107,6 +116,7 @@ func (p Progress) inspect(cards []Question, now time.Time) Focus {
 			f.best, f.review = rank, q
 		}
 		f.Due++
+		f.due = append(f.due, ranked{q, rank})
 	}
 	if f.Seen > 0 {
 		f.Recall /= float64(f.Seen)
@@ -150,6 +160,16 @@ func (p Progress) DrawWithEarlyReview(cards []Question, rng *rand.Rand, now time
 		return Round{Question: f.review, Review: true}, time.Time{}, true
 	}
 	if len(f.fresh) > 0 {
+		// Delay the inverse question when another new card is available.
+		if len(p.History) > 0 {
+			last := p.History[len(p.History)-1].Card
+			for i, q := range f.fresh {
+				if len(f.fresh) > 1 && q.sibling() == last {
+					f.fresh = slices.Delete(f.fresh, i, i+1)
+					break
+				}
+			}
+		}
 		return Round{Question: f.fresh[rng.IntN(len(f.fresh))]}, time.Time{}, true
 	}
 	if early && !f.next.IsZero() {

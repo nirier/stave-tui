@@ -27,8 +27,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if c.running {
 		c.elapsed += now.Sub(c.last)
 		c.last = now
+		m.round.Elapsed = c.elapsed
 		if c.limit > 0 && c.elapsed >= c.limit {
 			c.elapsed = c.limit
+			m.round.Elapsed = c.limit
 			c.running = false
 			m.scheduleError = m.round.Timeout(&m.Progress, now) != nil
 			// A late Enter must not skip the timeout feedback.

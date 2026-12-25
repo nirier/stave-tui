@@ -3,12 +3,14 @@ package ui
 import (
 	tea "charm.land/bubbletea/v2"
 	"math/rand/v2"
+	"slices"
 	"stave-tui/internal/practice"
 	"strings"
 	"time"
 )
 
 type Settings struct {
+	DailyNew   *int
 	Cursor     int
 	Chinese    bool
 	SymbolMode string
@@ -18,6 +20,8 @@ type Settings struct {
 }
 type Model struct {
 	Settings                 Settings
+	Catalog                  []practice.Deck
+	study                    studyState
 	focus                    []practice.Focus
 	focusIndex               int
 	Progress                 practice.Progress
@@ -41,10 +45,19 @@ type Model struct {
 }
 
 func New(decks []practice.Deck, color bool) *Model {
-	return &Model{now: time.Now, Decks: append(decks, practice.Deck{Name: "Review"}), color: color, rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
+	catalog := slices.Concat(decks, practice.Library())
+	return &Model{
+		Catalog: catalog, Decks: append(decks, practice.Deck{Name: "Review"}),
+		study: studyState{cards: practice.Index(catalog), limit: 1, filters: [7]int{0, 0, 0, 28}},
+		now:   time.Now, color: color, rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
+	}
 }
 func (m *Model) small() bool { return m.width < 56 || m.height < 24 }
 func (m *Model) next() {
+	if m.study.batch != nil {
+		m.advanceBatch()
+		return
+	}
 	d := m.Decks[m.Settings.Cursor]
 	review := d.Name == "Review"
 	if review {
@@ -56,6 +69,7 @@ func (m *Model) next() {
 	m.nextDue, m.exhausted = due, !ok
 	if ok {
 		m.round = &r
+		m.study.position = 6
 	} else {
 		m.early = false
 	}
@@ -67,6 +81,8 @@ const (
 	lessKey         = "-"
 	moreKey         = "+"
 	dashboardKey    = "d"
+	centerKey       = "p"
+	dailyKey        = "t"
 	settingsKey     = "s"
 	escapeAlias     = "ctrl+["
 	escapeHint      = "Esc/" + escapeAlias
@@ -121,8 +137,18 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 			m.settingsKeypress(k)
 			return nil
 		}
+		if m.study.explain {
+			if k == "esc" || k == "i" || k == "enter" {
+				m.study.explain = false
+			}
+			return nil
+		}
 		if m.focus != nil {
 			m.dashboardKeypress(k)
+			return nil
+		}
+		if m.round == nil && m.study.page != home {
+			m.studyKey(k)
 			return nil
 		}
 		if k == settingsKey {
@@ -140,6 +166,11 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 		if k == "esc" {
 			m.early, m.exhausted = false, false
 			m.scheduleError = false
+			if m.study.batch != nil {
+				m.returnToStudy()
+			}
+			m.study.batch = nil
+			m.refreshStudy()
 			m.round = nil
 			m.input = ""
 			return nil
@@ -153,6 +184,10 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 			m.exhausted = false
 			n := len(m.Decks)
 			switch {
+			case k == centerKey:
+				m.openPage(center)
+			case k == dailyKey:
+				m.openPage(daily)
 			case k == dashboardKey:
 				m.openDashboard()
 			case matches(prev, k):
@@ -163,6 +198,9 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 				m.next()
 			}
 		} else if m.round.Done() {
+			if k == "i" {
+				m.study.explain = true
+			}
 			if k == "enter" {
 				m.next()
 			}
@@ -177,6 +215,10 @@ func (m *Model) handle(msg tea.Msg) tea.Cmd {
 }
 func (m *Model) answer(k string) {
 	r := m.round
+	if r.Extended() && r.Rule != practice.Context && r.Rule != practice.Signature {
+		m.figureAnswer(k)
+		return
+	}
 	if len(k) == 1 && strings.Contains("ABCDEFGabcdefg", k) && r.Rule != practice.Degree {
 		m.input = strings.ToUpper(k)
 		if r.Rule == practice.Letter {
@@ -184,7 +226,7 @@ func (m *Model) answer(k string) {
 		}
 	} else if r.Rule == practice.Degree && len(k) == 1 && strings.Contains("1234567", k) {
 		m.scheduleError = r.Submit(&m.Progress, k, m.now()) != nil
-	} else if r.Rule == practice.Spell && m.input != "" {
+	} else if (r.Rule == practice.Spell || r.Rule == practice.Context || r.Rule == practice.Signature) && m.input != "" {
 		switch k {
 		case "+":
 			m.input = m.input[:1] + "#"

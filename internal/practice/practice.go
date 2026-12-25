@@ -14,6 +14,15 @@ const (
 	Letter Rule = iota
 	Spell
 	Degree
+	Keyboard
+	Octave
+	Place
+	Signature
+	Context
+	Distance
+	Chord
+	Rhythm
+	Read
 )
 
 type Question struct {
@@ -23,6 +32,7 @@ type Question struct {
 	Note                  theory.Note
 	Mark                  string
 	Grand                 bool
+	Figure                Figure
 }
 type Deck struct {
 	Name  string
@@ -98,6 +108,7 @@ func Decks() []Deck {
 
 type Score struct{ Correct, Attempts uint64 }
 type Progress struct {
+	History   []Attempt
 	Scores    map[string]Score
 	Missed    []Question
 	Schedule  map[string]fsrs.Card
@@ -120,6 +131,8 @@ func (p Progress) Valid(decks []Deck) bool {
 
 type Round struct {
 	Question
+	Elapsed   time.Duration
+	Drill     bool
 	Review    bool
 	Submitted string
 	TimedOut  bool
@@ -142,6 +155,18 @@ func (r *Round) grade(p *Progress, answer string, now time.Time) error {
 	if r.Done() {
 		return nil
 	}
+	if !r.Drill {
+		if err := r.schedule(p, answer, now); err != nil {
+			return err
+		}
+	}
+	r.Submitted = answer
+	r.TimedOut = answer == ""
+	p.History = append(p.History, Attempt{Card: r.id(), When: now, Elapsed: r.Elapsed, Submitted: answer, Review: r.Review, Drill: r.Drill})
+	return nil
+}
+
+func (r Round) schedule(p *Progress, answer string, now time.Time) error {
 	id := r.id()
 	card, ok := p.Schedule[id]
 	if !ok {
@@ -168,8 +193,6 @@ func (r *Round) grade(p *Progress, answer string, now time.Time) error {
 		}
 	}
 	p.Schedule[id] = info.Card
-	r.Submitted = answer
-	r.TimedOut = answer == ""
 	key := r.Skill
 	if r.Review {
 		key = "Review"

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 func Load(path string, dst any) error {
@@ -15,10 +16,18 @@ func Load(path string, dst any) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, dst, json.RejectUnknownMembers(true))
+	return json.Unmarshal(b, dst, json.RejectUnknownMembers(true), json.WithUnmarshalers(json.UnmarshalFunc(func(b []byte, d *time.Duration) error {
+		var value string
+		if err := json.Unmarshal(b, &value); err != nil {
+			return err
+		}
+		n, err := time.ParseDuration(value)
+		*d = n
+		return err
+	})))
 }
 func Save(path string, value any) error {
-	b, err := json.Marshal(value)
+	b, err := json.Marshal(value, json.WithMarshalers(json.MarshalFunc(func(d time.Duration) ([]byte, error) { return json.Marshal(d.String()) })))
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	lg "charm.land/lipgloss/v2"
 	"fmt"
 	"stave-tui/internal/practice"
+	"stave-tui/internal/theory"
 	"strings"
 )
 
@@ -32,12 +33,12 @@ A-G answers letter questions immediately.
 1-7 answers degree questions immediately.
 `+m.spelling()+`
 
-`+dashboardKey+` dashboard from menu. Enter starts a deck.
+`+dashboardKey+` dashboard. t today. p study center.
 FSRS schedules due questions before new ones.
 Misses stay in Review until answered correctly.
 `+settingsKey+` settings   `+practiceFastKey+` toggle fast mode in practice
 Fast mode skips ahead on correct answers.
-After mistakes, press Enter to continue.
+Feedback: i explain, Enter next.
 Settings: `+timerKey+` timer, `+lessKey+`/`+moreKey+` seconds. Timeout = miss.
 Press `+earlyKey+` when offered to review early.
 Progress saves when you quit.
@@ -54,7 +55,7 @@ Progress saves when you quit.
 音级题按 1-7 直接作答。
 `+m.spelling()+`
 
-菜单按 `+dashboardKey+` 查看学习看板，Enter 开始练习。
+菜单按 `+dashboardKey+` 查看学习看板，t 每日练习，p 学习中心。
 FSRS 优先安排到期复习，再出新题。
 错题会保留在复习列表中，直到答对。
 `+settingsKey+` 设置   练习中按 `+practiceFastKey+` 切换快速模式
@@ -63,10 +64,14 @@ FSRS 优先安排到期复习，再出新题。
 看到提前复习提示时按 `+earlyKey+` 继续练习。
 退出时自动保存进度。
 ? / `+escapeHint+` 关闭    q 退出  `) + m.languageHint()
+	case m.study.explain:
+		body = m.explanation(m.round.Question)
 	case m.settingsOpen:
 		body = m.displaySettings()
 	case m.focus != nil:
 		body = m.dashboard()
+	case m.round == nil && m.study.page != home:
+		body = m.studyView()
 	case m.round == nil:
 		body = m.menu()
 	default:
@@ -112,7 +117,7 @@ func (m *Model) menu() string {
 			fmt.Fprintln(&b, "  "+line)
 		}
 	}
-	fmt.Fprintln(&b, dashboardKey+m.text(" dashboard", " 学习看板"))
+	fmt.Fprintln(&b, dashboardKey+m.text(" dashboard", " 学习看板")+"   "+dailyKey+m.text(" today", " 每日练习")+"   "+centerKey+m.text(" study center", " 学习中心"))
 	if m.exhausted {
 		if m.nextDue.IsZero() {
 			fmt.Fprintln(&b, m.text("No missed questions.", "暂无错题。"))
@@ -126,6 +131,9 @@ func (m *Model) menu() string {
 }
 func (m *Model) exercise() string {
 	r := m.round
+	if r.Extended() {
+		return m.figureView()
+	}
 	title := m.term(r.Skill)
 	if r.Review {
 		title = m.text("Review / ", "复习 / ") + title
@@ -134,9 +142,23 @@ func (m *Model) exercise() string {
 	if r.Grand {
 		lines = []string{m.accent(title + "  /  " + m.prompt(r.Prompt))}
 	}
+	if m.study.batch != nil {
+		lines[0] = title
+		if r.Drill {
+			lines[0] = m.text("Drill / ", "强化 / ") + title
+		}
+		lines[0] += fmt.Sprintf("  %d/%d", m.study.step+1, len(m.study.batch))
+		if r.Grand {
+			lines[0] += m.text("  A-G", "  音名")
+		}
+	}
 	lines[0] = column(lines[0], 41) + m.timerLabel()
 	if r.Clef != "" {
 		lines = append(lines, m.staff(r.Question))
+		if r.Drill && m.study.origin == lessons && !r.Grand && !r.Done() {
+			anchor, steps := theory.Landmark(r.Clef, r.Note)
+			lines = append(lines, fmt.Sprintf(m.text("Landmark %s   Steps %+d", "地标音 %s   移动级数 %+d"), anchor.Scientific(), steps))
+		}
 	} else {
 		lines = append(lines, "")
 	}
@@ -151,7 +173,7 @@ func (m *Model) exercise() string {
 				lines = append(lines, lg.JoinHorizontal(lg.Top, wrong, "     ", correct))
 			}
 		}
-		lines = append(lines, m.text("Enter next  ", "Enter下题 ")+escapeHint+m.text(" menu  ", " 菜单 ")+m.common())
+		lines = append(lines, m.text("Enter next  ", "Enter下题 ")+escapeHint+m.text(" back  ", " 返回 ")+m.common())
 	} else {
 		hint := m.text("A-G answer", "A-G 作答")
 		switch r.Rule {
@@ -161,13 +183,12 @@ func (m *Model) exercise() string {
 			lines = append(lines, m.text("Your note: ", "你的音名：")+m.input+"_")
 			hint = m.spelling()
 		}
-		lines = append(lines, hint, escapeHint+m.text(" menu  ", " 菜单 ")+m.common())
+		lines = append(lines, hint, escapeHint+m.text(" back  ", " 返回 ")+m.common())
 	}
-	mode := m.text("Normal", "普通")
-	if m.Settings.FastMode {
-		mode = m.text("Fast", "快速")
+	controls := m.practiceControls()
+	if r.Done() {
+		controls += m.text("  i why", "  i 解析")
 	}
-	controls := fmt.Sprintf(m.text("%s settings  %s switch [%s]", "%s 设置  %s 切换模式 [%s]"), settingsKey, practiceFastKey, mode)
 	if m.scheduleError {
 		lines[0] = m.text("Scheduling failed. Esc to return.", "复习调度失败，按 Esc 返回。")
 	}
@@ -184,4 +205,12 @@ func (m *Model) exercise() string {
 	content := strings.Join(lines[:footer], "\n")
 	hints := strings.Join(lines[footer:], "\n")
 	return content + strings.Repeat("\n", max(1, 25-lg.Height(content)-lg.Height(hints))) + hints
+}
+
+func (m *Model) practiceControls() string {
+	mode := m.text("Normal", "普通")
+	if m.Settings.FastMode {
+		mode = m.text("Fast", "快速")
+	}
+	return fmt.Sprintf(m.text("%s settings  %s switch [%s]", "%s 设置  %s 切换模式 [%s]"), settingsKey, practiceFastKey, mode)
 }

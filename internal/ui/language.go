@@ -33,6 +33,24 @@ func (m *Model) term(s string) string {
 		return s
 	}
 	switch s {
+	case "Keyboard":
+		return "虚拟钢琴"
+	case "Octaves":
+		return "八度识别"
+	case "Place note":
+		return "反向识谱"
+	case "Staff signatures":
+		return "谱面调号"
+	case "Accidental scope":
+		return "临时变音范围"
+	case "Intervals":
+		return "音程"
+	case "Triads":
+		return "三和弦"
+	case "Rhythm":
+		return "节奏时值"
+	case "Reading runs":
+		return "连续读谱"
 	case "Treble":
 		return "高音谱表"
 	case "Bass":

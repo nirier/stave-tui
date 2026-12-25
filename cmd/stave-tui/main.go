@@ -60,11 +60,14 @@ func run() error {
 	if err := storage.Load(data, &m.Progress); err != nil {
 		return fmt.Errorf("%s: %w", data, err)
 	}
-	if !m.Progress.Valid(m.Decks) {
-		return fmt.Errorf("invalid progress in %s", data)
+	if !m.Progress.Valid(m.Catalog) {
+		return fmt.Errorf("Invalid progress / 学习进度无效 %s", data)
 	}
 	if err := storage.Load(settings, &m.Settings); err != nil {
 		return fmt.Errorf("%s: %w", settings, err)
+	}
+	if !m.Settings.ValidDaily() {
+		return fmt.Errorf("Invalid daily limit / 每日新题上限无效 %s", settings)
 	}
 	if !m.Settings.ValidTimer() {
 		if m.Settings.Chinese {
